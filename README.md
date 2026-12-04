@@ -1,5 +1,7 @@
 # @exponentialcms/gatsby
 
+[![CI](https://github.com/se7enxweb/exponentialcms-gatsby/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-gatsby/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-gatsby/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-gatsby/actions/workflows/live.yml)
+
 A [Gatsby](https://www.gatsbyjs.com) 5 source plugin for the [Exponential CMS](https://github.com/se7enxweb/exponential):
 every content below a node becomes an `ExponentialContent` node. The walk reads every page with cursors; when it
 cannot reach the end, the plugin creates nothing, keeps every node of the last build and fails the build. Explicit
