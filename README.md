@@ -50,7 +50,7 @@ module.exports = {
 | Export | What it does |
 |---|---|
 | package root (`gatsby-node.js`) | the plugin: `sourceNodes`, `pluginOptionsSchema`, `createSchemaCustomization` |
-| `sourceNodes(args, options)` | creates a node per content (id from `createNodeId` of the type, site, siteaccess, language and location id), touches unchanged ones when incremental; on a failed walk touches the nodes of the last build and calls `reporter.panicOnBuild` |
+| `sourceNodes(args, options)` | creates a node per content (id from `createNodeId` of the type, site, siteaccess, language and location id), touches unchanged ones when incremental; on a failed or aborted walk (`signal`), or a reserved field name, creates nothing, touches the nodes its entry made in the last build and calls `reporter.panicOnBuild` |
 | `pluginOptionsSchema({ Joi })` | the options schema |
 | `createSchemaCustomization({ actions }, options)` | declares `contentId`, `locationId`, `remoteId`, `modified`, `urlAlias` of the node type |
 
@@ -78,8 +78,8 @@ More in [docs/guide.md](docs/guide.md).
 
 - **One node per content location** below a node, typed `ExponentialContent` (or your `typeName`), with `contentId`,
   `locationId`, `remoteId`, `modified`, `urlAlias` and the fields of your GraphQL `selection`.
-- **A complete walk or nothing**: cursor pagination over every page; a walk that cannot reach the end creates nothing,
-  keeps every node of the last build and fails the build.
+- **A complete walk or nothing**: cursor pagination over every page; a walk that cannot reach the end, is aborted, or
+  reads a reserved field name creates nothing, keeps this entry's nodes of the last build and fails the build.
 - **Incremental builds**: unchanged nodes are touched through Gatsby's cache; removed content is deleted by Gatsby.
 - **Explicit base types**, so page queries work on an empty site.
 - **Several entries**: siteaccesses, languages, subtrees and types without colliding node ids.

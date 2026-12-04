@@ -1,4 +1,4 @@
-// A walk that cannot reach the end creates nothing, keeps every node of the last build and fails the build.
+// A walk that cannot reach the end (or is aborted) creates nothing, keeps this entry's last build and fails the build.
 import assert from 'node:assert/strict';
 import { createClient } from '@exponentialcms/client';
 import { sourceNodes } from '@exponentialcms/gatsby';
@@ -34,3 +34,14 @@ const site = treeSite();
 await sourceNodes(gatsby.args, { ...options, selection: 'name # }', client: createClient({ url: 'https://www.example.com', fetch: site.fetch }) });
 assert.match(gatsby.panics[0] ?? '', /comment/);
 assert.equal(site.requests.length, 0);
+gatsby.finishBuild();
+
+// an aborted walk is a failed walk: the signal reaches the request in flight, the last build is kept
+const controller = new AbortController();
+controller.abort(new Error('the build was cancelled'));
+const aborted = treeSite();
+await sourceNodes(gatsby.args, { ...options, signal: controller.signal, client: createClient({ url: 'https://www.example.com', fetch: aborted.fetch }) });
+assert.equal(aborted.requests.length, 0, 'no request after the abort');
+assert.equal(gatsby.created.length, 0);
+assert.match(gatsby.panics[0] ?? '', /4 nodes of the last build were kept\. the build was cancelled/);
+assert.deepEqual(gatsby.finishBuild(), []);

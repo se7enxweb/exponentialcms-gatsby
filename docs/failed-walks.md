@@ -26,16 +26,22 @@ when the build runs (a missing key variable, `client` and `url` both).
 ## What the plugin does
 
 1. creates **no** node of this build;
-2. touches every node of its type from the last build, so Gatsby deletes none;
+2. touches the nodes **this entry** made in its last build, so Gatsby deletes none of them. The entry records their
+   ids in Gatsby's cache (`exponential-nodes:<source key>:<parentId>`) after every successful build. Nodes of another
+   entry of the same type are left to that entry's own run. A caller without Gatsby's cache (`args.cache` missing)
+   has no record, so every node of the type is touched instead;
 3. calls `reporter.panicOnBuild(message, error)`: `gatsby build` exits with an error, your host keeps the last
    deploy; `gatsby develop` reports it and serves the old nodes.
 
 The message names the parent, the number of nodes kept, and the reason (the error's message).
 
+The same happens when a content of the walk reads a field name Gatsby or the plugin reserves (`parent`,
+`children`, `internal`, `fields`, `contentId`, `locationId`): every content is checked before the first node is
+created, so a bad selection creates nothing, keeps the last build and fails the build through `panicOnBuild` with
+the alias to use. An aborted walk (the `signal` option) is a failed walk too.
+
 ## Not covered
 
-- A reserved field name is found while creating nodes, after the walk: it is **thrown**, nodes created before it stay
-  for that run, and the build fails as a plugin error (nothing is published either way).
 - A content without a location is skipped with a warning; the build goes on.
 - Content the build's user may not read is not an error: the server leaves it out, and its node is deleted.
 

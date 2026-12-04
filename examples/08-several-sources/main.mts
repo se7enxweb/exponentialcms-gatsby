@@ -24,3 +24,16 @@ assert.deepEqual(mobility, ['Ten minutes of mobility', 'Zehn Minuten Mobilität'
 await sourceNodes(gatsby.args, { client: english, parentId: 870, selection: 'name', typeName: 'CmsRecipe' });
 assert.equal(gatsby.created.at(-1)?.internal.type, 'CmsRecipe');
 assert.equal(gatsby.finishBuild().length, 0);
+
+// a failed walk of one entry keeps that entry's last build and leaves the other entry's nodes to the other entry
+gatsby.finishBuild();
+await sourceNodes(gatsby.args, { client: english, siteaccess: 'site', parentId: 89, selection: 'name language' });
+await sourceNodes(gatsby.args, { client: german, siteaccess: 'ger', language: 'ger-DE', parentId: 89, selection: 'name language' });
+const germanIds = new Set(gatsby.created.slice(3).map((n) => n.id));
+gatsby.finishBuild();
+const broken = createClient({ url: 'https://www.example.com', siteaccess: 'site', fetch: async () => new Response('down', { status: 500 }), retry: false });
+await sourceNodes(gatsby.args, { client: broken, siteaccess: 'site', parentId: 89, selection: 'name language' });
+assert.equal(gatsby.touched.length, 3, 'the English nodes of the last build');
+assert.ok(gatsby.touched.every((id) => !germanIds.has(id)), 'never the German entry\'s nodes');
+await sourceNodes(gatsby.args, { client: german, siteaccess: 'ger', language: 'ger-DE', parentId: 89, selection: 'name language' });
+assert.deepEqual(gatsby.finishBuild(), [], 'each entry kept its own nodes');

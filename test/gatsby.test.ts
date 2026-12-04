@@ -56,14 +56,16 @@ test('sourceNodes creates a node per content with ids from the location', async 
   assert.equal(g.panics.length, 0);
 });
 
-test('a failed walk creates nothing, touches every node of the last build and panics', async () => {
-  const old: GatsbyNodeInput = { id: 'gid-exponential-11', parent: null, children: [], internal: { type: 'ExponentialContent', contentDigest: 'x' } };
+test('a failed walk creates nothing, touches the nodes of its own last build and panics', async () => {
   const other: GatsbyNodeInput = { id: 'other', parent: null, children: [], internal: { type: 'SomethingElse', contentDigest: 'y' } };
-  const g = fakeGatsby([old, other]);
+  const g = fakeGatsby([other]);
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name' });
+  const built = g.created.map((n) => n.id);
+  g.created.length = 0;
   const client = clientOf([page([content(1)], 'c1'), page([content(2)], 'c1')]);
   await sourceNodes(g.args, { client, parentId: 89, selection: 'name' });
   assert.equal(g.created.length, 0);
-  assert.deepEqual(g.touched, ['gid-exponential-11']);
+  assert.deepEqual(g.touched, built);
   assert.match(g.panics[0] ?? '', /could not be read completely; 1 nodes of the last build were kept\. .*repeated the cursor/);
   const failing = fakeGatsby();
   await sourceNodes(failing.args, { client: { request: async () => Promise.reject(new Error('HTTP 502')) }, parentId: 89, selection: 'name' });
@@ -87,12 +89,24 @@ test('incremental builds touch unchanged nodes and create changed ones', async (
   await again();
   await again();
   assert.equal(plain.created.length, 2, 'without incremental every node is created again');
-  assert.equal(plain.cacheData.size, 0);
+  // no digests without incremental; only the node ids, which a failed walk needs to keep this entry's nodes
+  assert.deepEqual([...plain.cacheData.keys()], ['exponential-nodes:["ExponentialContent","","",""]:89']);
 });
 
-test('reserved names and bad type names throw', async () => {
+test('a reserved field name goes through panicOnBuild before any node is created', async () => {
   const g = fakeGatsby();
-  await assert.rejects(sourceNodes(g.args, { client: clientOf([page([content(1, { fields: {} })], null)]), parentId: 89, selection: 'name' }), /reserves; use a GraphQL alias \(myFields: fields\)/);
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name' });
+  const built = g.created.map((n) => n.id);
+  g.created.length = 0;
+  // the first content is fine, the second reads a reserved name: neither becomes a node
+  await sourceNodes(g.args, { client: clientOf([page([content(1), content(2, { fields: {} })], null)]), parentId: 89, selection: 'name' });
+  assert.equal(g.created.length, 0);
+  assert.deepEqual(g.touched, built);
+  assert.match(g.panics[0] ?? '', /cannot become Gatsby nodes; 1 nodes of the last build were kept\. .*reserves; use a GraphQL alias \(myFields: fields\)/);
+});
+
+test('bad type names throw', async () => {
+  const g = fakeGatsby();
   await assert.rejects(sourceNodes(g.args, { client: clientOf([]), parentId: 89, selection: 'name', typeName: 'bad name' }), TypeError);
 });
 
@@ -139,7 +153,7 @@ function fakeJoi(): JoiLike {
 test('pluginOptionsSchema describes every option, one of client and url, one of apiKey and apiKeyEnv', () => {
   const result = pluginOptionsSchema({ Joi: fakeJoi() }) as FakeSchema;
   const keys = (result.keys ?? {}) as Record<string, FakeSchema>;
-  assert.deepEqual(Object.keys(keys).sort(), ['apiKey', 'apiKeyEnv', 'classes', 'client', 'depth', 'incremental', 'language', 'maxPages', 'pageSize', 'parentId', 'plugins', 'selection', 'siteaccess', 'sortField', 'sortOrder', 'typeName', 'url'].sort());
+  assert.deepEqual(Object.keys(keys).sort(), ['apiKey', 'apiKeyEnv', 'classes', 'client', 'depth', 'incremental', 'language', 'maxPages', 'pageSize', 'parentId', 'plugins', 'selection', 'siteaccess', 'signal', 'sortField', 'sortOrder', 'typeName', 'url'].sort());
   assert.ok(keys['parentId']?.chain.includes('required'));
   assert.ok(keys['selection']?.chain.includes('required'));
   assert.ok(keys['apiKey']?.chain.some((s) => s.startsWith('pattern:')));
@@ -159,7 +173,12 @@ test('node ids and the cache key separate type, site, siteaccess, language and p
   const g = fakeGatsby();
   await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name' });
   await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 90, selection: 'name' });
-  assert.deepEqual([...g.cacheData.keys()], ['exponential-digests:["ExponentialContent","","",""]:89', 'exponential-digests:["ExponentialContent","","",""]:90']);
+  assert.deepEqual([...g.cacheData.keys()], [
+    'exponential-digests:["ExponentialContent","","",""]:89',
+    'exponential-nodes:["ExponentialContent","","",""]:89',
+    'exponential-digests:["ExponentialContent","","",""]:90',
+    'exponential-nodes:["ExponentialContent","","",""]:90',
+  ]);
   const endpoint = fakeGatsby();
   await sourceNodes(endpoint.args, { client: Object.assign(clientOf([page([content(1)], null)]), { endpoint: 'https://a.example/api/graphql' }), parentId: 89, selection: 'name' });
   assert.match(endpoint.created[0]?.id ?? '', /https:\/\/a\.example\/api\/graphql/);
@@ -195,4 +214,43 @@ test('apiKeyEnv reads the key from the environment; apiKey warns; client and url
     delete process.env['EXPONENTIAL_TEST_KEY'];
   }
   assert.deepEqual(seen, ['Bearer expk_1_fromenv', 'Bearer expk_1_inline']);
+});
+
+test('the signal reaches every request and an abort keeps the last build', async () => {
+  const g = fakeGatsby();
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name' });
+  const built = g.created.map((n) => n.id);
+  g.created.length = 0;
+  const controller = new AbortController();
+  const seen: (AbortSignal | undefined)[] = [];
+  const pages = [page([content(1)], 'c1'), page([content(2)], null)];
+  const client = {
+    request: async <T>(_document: string, _variables?: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
+      seen.push(options?.signal);
+      controller.abort(new Error('the build was cancelled'));
+      return pages.shift() as T;
+    },
+  };
+  await sourceNodes(g.args, { client, parentId: 89, selection: 'name', signal: controller.signal });
+  assert.equal(seen.length, 1, 'no request after the abort');
+  assert.equal(seen[0], controller.signal);
+  assert.equal(g.created.length, 0);
+  assert.deepEqual(g.touched, built);
+  assert.match(g.panics[0] ?? '', /could not be read completely; 1 nodes of the last build were kept\. the build was cancelled/);
+});
+
+test('a failed walk leaves the nodes of another entry of the same type to that entry', async () => {
+  const g = fakeGatsby();
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name', language: 'eng-GB' });
+  await sourceNodes(g.args, { client: clientOf([page([content(5)], null)]), parentId: 90, selection: 'name', language: 'ger-DE' });
+  const [mine, theirs] = g.created.map((n) => n.id);
+  await sourceNodes(g.args, { client: { request: async () => Promise.reject(new Error('HTTP 502')) }, parentId: 89, selection: 'name', language: 'eng-GB' });
+  assert.deepEqual(g.touched, [mine]);
+  assert.ok(theirs && !g.touched.includes(theirs));
+  // without Gatsby's cache the ids of the last build are unknown: every node of the type stays
+  const noCache: SourceNodesArgsLike = { ...g.args };
+  delete noCache.cache;
+  g.touched.length = 0;
+  await sourceNodes(noCache, { client: { request: async () => Promise.reject(new Error('HTTP 502')) }, parentId: 89, selection: 'name' });
+  assert.deepEqual([...g.touched].sort(), [mine, theirs].sort());
 });

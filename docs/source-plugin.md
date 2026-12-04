@@ -38,19 +38,22 @@ The package root's `gatsby-node.js` exports three functions; Gatsby calls them f
    - always reads `id`, `remoteId`, `modified`, `location { id }`;
    - throws when the parent cannot be read, a page is malformed, a content comes twice, a cursor repeats or is
      missing, or more than `maxPages` pages come.
-5. **On failure:** touch every node of the type (`getNodesByType(type)`), call
+5. **On failure** (also an aborted `signal`, which reaches every request): touch the nodes whose ids this entry
+   recorded in its last build (`cache.get('exponential-nodes:<source key>:<parentId>')`; without a cache, every node of
+   the type), call
    `reporter.panicOnBuild('... could not be read completely; N nodes of the last build were kept. <reason>', error)`,
    create nothing, return.
-6. **Previous digests.** With `incremental` and a cache: `cache.get('exponential-digests:<source key>:<parentId>')`.
-7. **For each content:**
-   - no location: `reporter.warn`, skip;
+6. **Check every content** before creating any node: no location: `reporter.warn`, skip; a reserved field name: the
+   same as step 5, with "cannot become Gatsby nodes".
+7. **Previous digests.** With `incremental` and a cache: `cache.get('exponential-digests:<source key>:<parentId>')`.
+8. **For each content:**
    - node id: `createNodeId('exponential-<source key>-<location id>')`;
-   - fields: every field read but `id`; a reserved name throws; `contentId` and `locationId` added;
+   - fields: every field read but `id`, with `contentId` and `locationId` added;
    - digest: `createContentDigest(fields)`;
    - unchanged digest and `getNode(id)` finds it: `touchNode`; otherwise `createNode({ ...fields, id, parent: null,
      children: [], internal: { type, contentDigest } })`.
-8. **Store digests** (all of this build's ids) when incremental.
-9. **Log** `exponential: N <type> nodes created, M unchanged`.
+9. **Store** the digests (when incremental) and this build's node ids (whenever there is a cache).
+10. **Log** `exponential: N <type> nodes created, M unchanged`.
 
 ## What Gatsby does around it
 

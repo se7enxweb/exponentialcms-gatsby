@@ -13,8 +13,8 @@ error exponential: the content below node 89 could not be read completely; 412 n
 
 | Failure | How it surfaces | Nodes |
 |---|---|---|
-| any failure **during the walk** (network, HTTP, GraphQL error, a broken cursor, too many pages, a bad selection, a missing key variable, `client` and `url` both) | `reporter.panicOnBuild(message, error)` | none created; every node of the type from the last build touched (kept) |
-| a reserved field name in the selection (`parent`, `children`, `internal`, `fields`, `contentId`, `locationId`) | **thrown** from `sourceNodes`; Gatsby reports a plugin error and stops | nodes created before the throw stay for this run; the build fails anyway |
+| any failure **during the walk** (network, HTTP, GraphQL error, a broken cursor, too many pages, a bad selection, a missing key variable, `client` and `url` both, an aborted `signal`) | `reporter.panicOnBuild(message, error)` | none created; this entry's nodes of the last build touched (kept) |
+| a reserved field name in the selection (`parent`, `children`, `internal`, `fields`, `contentId`, `locationId`) | `reporter.panicOnBuild(message, error)`, checked before any node is created | none created; this entry's nodes of the last build touched (kept) |
 | an invalid `typeName` (when the plugin is called without Gatsby's validation) | thrown `TypeError` | none |
 | a content without a location | `reporter.warn('content 312 has no location, left out')` | that content gets no node; the build goes on |
 | invalid options | Gatsby's validation, before `sourceNodes` runs | none |
@@ -61,7 +61,17 @@ export const buildClient = createClient({
 (as `options.client`; see [configuration.md](configuration.md#a-client-of-your-own)). A failed build is retried by
 building again: nothing of the failed run was kept but the last build's nodes.
 
-## No cancelling
+## Cancelling
 
-The walk is not given an abort signal: a hung request ends only at the client's timeout (30 s by default, per
-attempt). Gatsby's own build timeout applies on top.
+Pass an `AbortSignal` as the `signal` option. It reaches every request of the walk (a request in flight stops) and is
+checked before each page. An abort is a failed walk: nothing is created, this entry's last build is kept, and
+`panicOnBuild` names the signal's reason. A deadline for the whole walk:
+
+```js
+// gatsby-node.js of your own, calling the plugin's sourceNodes with a deadline
+const { sourceNodes: exponentialSourceNodes } = require('@exponentialcms/gatsby');
+exports.sourceNodes = (args) =>
+  exponentialSourceNodes(args, { url: 'https://www.example.com', parentId: 89, selection: 'name', signal: AbortSignal.timeout(120_000) });
+```
+
+Without a signal, a hung request ends at the client's timeout (30 s by default, per attempt).

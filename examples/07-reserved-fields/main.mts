@@ -12,14 +12,12 @@ function answering(fields: Record<string, unknown>): ExponentialClient {
 }
 
 // `children` is a field of every content in Exponential, and of every node in Gatsby: refused
-await assert.rejects(
-  sourceNodes(fakeGatsby().args, { client: answering({ children: { totalCount: 2 } }), parentId: 89, selection: 'children { totalCount }' }),
-  (error: Error) => {
-    show(error.message);
-    return /reserves; use a GraphQL alias \(myChildren: children\)/.test(error.message);
-  },
-);
-// this is thrown from sourceNodes (not panicOnBuild): Gatsby reports it as a plugin error and the build stops
+const refused = fakeGatsby();
+await sourceNodes(refused.args, { client: answering({ children: { totalCount: 2 } }), parentId: 89, selection: 'children { totalCount }' });
+show(refused.panics[0]);
+// the build fails through panicOnBuild, and every content was checked before the first node: nothing is created
+assert.match(refused.panics[0] ?? '', /cannot become Gatsby nodes; 0 nodes of the last build were kept\. .*reserves; use a GraphQL alias \(myChildren: children\)/);
+assert.equal(refused.created.length, 0);
 
 // the alias the message suggests works
 const ok = fakeGatsby();
@@ -29,7 +27,10 @@ assert.deepEqual(ok.created[0]?.['myChildren'], { totalCount: 2 });
 
 // every reserved name
 for (const name of ['parent', 'children', 'internal', 'fields', 'contentId', 'locationId']) {
-  await assert.rejects(sourceNodes(fakeGatsby().args, { client: answering({ [name]: 1 }), parentId: 89, selection: name }), new RegExp(`field named ${name}`));
+  const g = fakeGatsby();
+  await sourceNodes(g.args, { client: answering({ [name]: 1 }), parentId: 89, selection: name });
+  assert.match(g.panics[0] ?? '', new RegExp(`field named ${name}`));
+  assert.equal(g.created.length, 0);
 }
 
 // `id` is not reserved: the content id moves to contentId, the node gets Gatsby's id

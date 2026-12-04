@@ -73,9 +73,11 @@ export { pluginOptionsSchema };
 
 Creates one Gatsby node per content location below `options.parentId`, read with a cursor walk of
 `@exponentialcms/query`. With `incremental` (the default) and Gatsby's cache, nodes whose content digest did not
-change since the last build are touched instead of created again. A walk that does not reach the end creates
-nothing, touches every node of the type from the last build (so Gatsby deletes none) and calls
-`reporter.panicOnBuild`: a partial site is never published.
+change since the last build are touched instead of created again. A walk that does not reach the end (an error,
+the `signal`), or a selection with a field name Gatsby or the plugin reserves, creates nothing, touches the nodes
+this entry made in its last build (recorded in Gatsby's cache; other entries of the same type are left to their
+own runs) and calls `reporter.panicOnBuild`: a partial site is never published. Every node is checked before the
+first is created.
 
 ```ts declaration
 async function sourceNodes(args: SourceNodesArgsLike, options: ExponentialGatsbyOptions): Promise<void>;
@@ -125,6 +127,7 @@ interface ExponentialGatsbyOptions {
     sortOrder?: SortOrder;
     typeName?: string;
     incremental?: boolean;
+    signal?: AbortSignal;
 }
 ```
 
@@ -146,6 +149,7 @@ interface ExponentialGatsbyOptions {
 | `sortOrder?` | `SortOrder` |  |  |
 | `typeName?` | `string` |  | The GraphQL type of the nodes. Default: ExponentialContent. |
 | `incremental?` | `boolean` |  | Keep digests in the plugin cache and touch unchanged nodes instead of creating them again. Default: true. |
+| `signal?` | `AbortSignal` |  | Stops the walk: passed to every request, and checked before each page. An aborted walk is a failed walk: the nodes of this entry's last build are kept and the build is stopped with panicOnBuild. |
 
 **Example**
 

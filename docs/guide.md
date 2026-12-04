@@ -62,8 +62,9 @@ query `exponentialContent(id: { eq: $id })`. Rich text: `body { xml }` with `@ex
 
 ## Failed walks
 
-A walk that does not reach the end creates nothing, touches every node of its type and fails the build
-(`panicOnBuild`); `gatsby develop` keeps serving the old nodes. See [failed-walks.md](failed-walks.md).
+A walk that does not reach the end (or is aborted through `signal`), and a selection with a reserved field name,
+create nothing, keep this entry's nodes of the last build and fail the build (`panicOnBuild`); `gatsby develop` keeps
+serving the old nodes. See [failed-walks.md](failed-walks.md).
 
 ## Incremental builds
 

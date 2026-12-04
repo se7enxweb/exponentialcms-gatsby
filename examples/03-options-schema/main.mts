@@ -11,7 +11,7 @@ const schema = root();
 show(Object.keys(schema.keys).join(', '));
 assert.deepEqual(Object.keys(schema.keys), [
   'client', 'url', 'siteaccess', 'apiKeyEnv', 'apiKey', 'parentId', 'selection', 'classes', 'depth', 'language',
-  'pageSize', 'maxPages', 'sortField', 'sortOrder', 'typeName', 'incremental', 'plugins',
+  'pageSize', 'maxPages', 'sortField', 'sortOrder', 'typeName', 'incremental', 'signal', 'plugins',
 ]);
 assert.equal(schema.keys['parentId']?.required, true);
 assert.equal(schema.keys['selection']?.required, true);

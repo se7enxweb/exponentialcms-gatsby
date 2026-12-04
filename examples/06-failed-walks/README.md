@@ -1,7 +1,8 @@
 # 06: Failed walks
 
-**Shows:** what `sourceNodes()` does when the walk cannot reach the end: nothing is created, every node of the type
-from the last build is touched (so Gatsby deletes none), and `reporter.panicOnBuild` fails the build.
+**Shows:** what `sourceNodes()` does when the walk cannot reach the end, or is aborted through the `signal` option:
+nothing is created, the nodes this entry made in its last build are touched (so Gatsby deletes none), and
+`reporter.panicOnBuild` fails the build.
 
 ```bash
 npm run build && npm run examples -- 06

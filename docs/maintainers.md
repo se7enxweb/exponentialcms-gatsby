@@ -28,15 +28,17 @@ Design rules:
 
 - **Never import `gatsby`.** Its objects are typed structurally (`SourceNodesArgsLike` ...), so the package installs
   without Gatsby and tests run without it.
-- **Never publish a partial site.** A failed walk creates nothing and touches every node of the type.
+- **Never publish a partial site.** A failed walk, or a selection with a reserved name, creates nothing and touches
+  the nodes this entry made in its last build (their ids are recorded in the cache), never those of another entry.
 - **Never let entries collide.** Node ids include the type, site, siteaccess and language.
 - **Keys out of the data layer.** `apiKeyEnv` over `apiKey`.
 
 `sourceNodes`, step by step: type name -> source key (type, site, siteaccess, language) -> warn on `apiKey` -> walk
 (`collectChildren` of `@exponentialcms/query`, with `urlAlias` added to the selection; client made from the options
-inside the `try`) -> on failure touch the type's nodes and `panicOnBuild` -> otherwise read the previous digests ->
-per content: skip without location, node id from the location, fields (reserved names refused), digest, touch or
-create -> store digests -> log.
+inside the `try`, the `signal` passed to each request) -> on failure touch this entry's recorded nodes and
+`panicOnBuild` -> check every content (skip without location; a reserved name fails like the walk) -> read the
+previous digests -> per content: node id from the location, digest, touch or create -> store digests and node ids ->
+log.
 
 ## Build and scripts
 
@@ -84,12 +86,6 @@ the walk's always-read fields in `@exponentialcms/query`.
 
 Nothing is generated from the CMS schema in this package. Sites that want typed `gatsby-node` code can generate types
 with `@exponentialcms/codegen` and use them for their GraphQL page queries.
-
-## Known limits worth fixing
-
-- The walk gets no abort signal.
-- A reserved field name is thrown (not `panicOnBuild`) and nodes created before it stay for that run.
-- A failed walk touches every node of the type, also those of other entries of the same type (safe, but broad).
 
 ## Release checklist
 

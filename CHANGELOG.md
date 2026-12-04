@@ -2,6 +2,11 @@
 
 ## 1.0.0 (not released yet)
 
+- Added: The `signal` option stops the walk; it reaches every request, and an aborted walk keeps the last build and fails it.
+- Updated: A reserved field name fails the build through `panicOnBuild`, and every content is checked before the first node
+  is created, so nothing of that run is created.
+- Updated: A failed walk keeps only the nodes its own entry made in its last build (their ids are kept in Gatsby's cache),
+  not those of other entries of the same type.
 - Updated: documentation: a guide per topic, deep dives on the source plugin, the node model, incremental builds,
   failed walks, pages and rebuilds on webhooks, an API reference generated from TSDoc with an example for every export,
   and 10 runnable examples against a mock site and a Gatsby stand-in; CI type-checks every code block of the docs and

@@ -51,6 +51,7 @@ module.exports = {
 | `sortOrder` | `string` | `ASC` | `ASC`, `DESC` | |
 | `typeName` | `string` | `ExponentialContent` | starts with an upper-case letter; letters, digits, `_` | The GraphQL type of the nodes (`allExponentialContent`). |
 | `incremental` | `boolean` | `true` | a boolean | Touch nodes whose content digest is unchanged instead of creating them again; needs Gatsby's cache. |
+| `signal` | `AbortSignal` | none | an object | Stops the walk: passed to every request and checked before each page. An abort is a failed walk (nothing created, this entry's last build kept, `panicOnBuild`). Pass it when you call `sourceNodes` from a `gatsby-node` of your own, e.g. `AbortSignal.timeout(120_000)`; a signal cannot be written into `gatsby-config`. |
 | `plugins` | array | | | Allowed because Gatsby adds it to every plugin entry; unused. |
 
 Defaults marked in the schema (`depth`, `pageSize`, `maxPages`, `typeName`, `incremental`) are filled in by Gatsby's

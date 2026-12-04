@@ -9,12 +9,13 @@
  *   }] };
  *
  * Each content below the node becomes an ExponentialContent node (the type name is an option). A walk that does not
- * reach the end creates nothing, keeps every node of the last build and fails the build (reporter.panicOnBuild).
+ * reach the end, or a selection Gatsby cannot store, creates nothing, keeps this entry's nodes of the last build and
+ * fails the build (reporter.panicOnBuild).
  * Gatsby's objects are typed structurally: this package never installs gatsby.
  */
 
 import { apiKey, createClient, type ExponentialClient } from '@exponentialcms/client';
-import { collectChildren, type SortField, type SortOrder, type WalkedNode, type WalkOptions } from '@exponentialcms/query';
+import { collectChildren, type RequestClient, type SortField, type SortOrder, type WalkedNode, type WalkOptions } from '@exponentialcms/query';
 
 /**
  * The options of the plugin, as written in `gatsby-config` under `options`. Exactly one of `client` and `url`;
@@ -70,6 +71,11 @@ export interface ExponentialGatsbyOptions {
   typeName?: string;
   /** Keep digests in the plugin cache and touch unchanged nodes instead of creating them again. Default: true. */
   incremental?: boolean;
+  /**
+   * Stops the walk: passed to every request, and checked before each page. An aborted walk is a failed walk: the
+   * nodes of this entry's last build are kept and the build is stopped with panicOnBuild.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -261,6 +267,7 @@ export function pluginOptionsSchema({ Joi }: { Joi: JoiLike }): JoiSchemaLike {
     sortOrder: Joi.string().valid('ASC', 'DESC'),
     typeName: Joi.string().pattern(TYPE_NAME).default(DEFAULT_TYPE).description('The GraphQL type of the nodes'),
     incremental: Joi.boolean().default(true).description('Touch unchanged nodes instead of creating them again'),
+    signal: Joi.object().description('An AbortSignal that stops the walk'),
     plugins: Joi.array(),
   })
     .xor('client', 'url')
@@ -313,9 +320,11 @@ function fieldsOf(node: WalkedNode<{ urlAlias?: string | null }>): Record<string
 /**
  * Creates one Gatsby node per content location below `options.parentId`, read with a cursor walk of
  * `@exponentialcms/query`. With `incremental` (the default) and Gatsby's cache, nodes whose content digest did not
- * change since the last build are touched instead of created again. A walk that does not reach the end creates
- * nothing, touches every node of the type from the last build (so Gatsby deletes none) and calls
- * `reporter.panicOnBuild`: a partial site is never published.
+ * change since the last build are touched instead of created again. A walk that does not reach the end (an error,
+ * the `signal`), or a selection with a field name Gatsby or the plugin reserves, creates nothing, touches the nodes
+ * this entry made in its last build (recorded in Gatsby's cache; other entries of the same type are left to their
+ * own runs) and calls `reporter.panicOnBuild`: a partial site is never published. Every node is checked before the
+ * first is created.
  *
  * @param args - Gatsby's `sourceNodes` arguments (see {@link SourceNodesArgsLike}).
  * @param options - The plugin options.
@@ -340,6 +349,29 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
   if (options.apiKey) {
     reporter.warn('exponential: the apiKey plugin option is readable by anyone who can query the site data (allSitePlugin { nodes { pluginOptions } }); use apiKeyEnv instead');
   }
+  const nodesKey = `exponential-nodes:${source}:${options.parentId}`;
+  // keeps the nodes this entry made in its last build: Gatsby deletes every node that was neither created nor
+  // touched. Only this entry's own nodes (by the ids it recorded), never those of another entry of the same type.
+  const keepLastBuild = async (failure: Error, what: string): Promise<void> => {
+    let kept = 0;
+    if (args.cache) {
+      const ids = (await args.cache.get(nodesKey)) as string[] | undefined;
+      for (const id of Array.isArray(ids) ? ids : []) {
+        const node = args.getNode?.(id);
+        if (node) {
+          actions.touchNode(node);
+          kept++;
+        }
+      }
+    } else {
+      // no plugin cache (a caller of its own): the ids of the last build are unknown, so every node of the type stays
+      for (const node of args.getNodesByType?.(type) ?? []) {
+        actions.touchNode(node);
+        kept++;
+      }
+    }
+    reporter.panicOnBuild(`exponential: ${what}; ${kept} nodes of the last build were kept. ${failure.message}`, failure);
+  };
   let nodes: WalkedNode<{ urlAlias?: string | null }>[];
   try {
     const walk: WalkOptions = { parentId: options.parentId, selection: `${options.selection} urlAlias` };
@@ -350,13 +382,31 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
     if (options.maxPages !== undefined) walk.maxPages = options.maxPages;
     if (options.sortField !== undefined) walk.sortField = options.sortField;
     if (options.sortOrder !== undefined) walk.sortOrder = options.sortOrder;
-    nodes = await collectChildren<{ urlAlias?: string | null }>(clientOf(options), walk);
+    if (options.signal !== undefined) walk.signal = options.signal;
+    const client = clientOf(options);
+    const signal = options.signal;
+    // the walk checks the signal before each page; the client gets it too, so a request in flight stops as well
+    const reader: RequestClient = signal
+      ? { request: <T>(document: string, variables?: Record<string, unknown>) => client.request<T>(document, variables, { signal }) }
+      : client;
+    nodes = await collectChildren<{ urlAlias?: string | null }>(reader, walk);
   } catch (error) {
-    // keep what the last build had: Gatsby deletes every node that was neither created nor touched
-    const kept = args.getNodesByType?.(type) ?? [];
-    for (const node of kept) actions.touchNode(node);
-    const failure = error instanceof Error ? error : new Error(String(error));
-    reporter.panicOnBuild(`exponential: the content below node ${options.parentId} could not be read completely; ${kept.length} nodes of the last build were kept. ${failure.message}`, failure);
+    await keepLastBuild(error instanceof Error ? error : new Error(String(error)), `the content below node ${options.parentId} could not be read completely`);
+    return;
+  }
+
+  // every node is checked before the first is created, so a selection error creates nothing
+  const prepared: { node: WalkedNode<{ urlAlias?: string | null }>; fields: Record<string, unknown> }[] = [];
+  try {
+    for (const node of nodes) {
+      if (!node.location || typeof node.location.id !== 'number') {
+        reporter.warn(`exponential: content ${node.id} has no location, left out`);
+        continue;
+      }
+      prepared.push({ node, fields: fieldsOf(node) });
+    }
+  } catch (error) {
+    await keepLastBuild(error instanceof Error ? error : new Error(String(error)), `the selection of the content below node ${options.parentId} cannot become Gatsby nodes`);
     return;
   }
 
@@ -364,13 +414,10 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
   const digests: Record<string, string> = {};
   let created = 0;
   let touched = 0;
-  for (const node of nodes) {
-    if (!node.location || typeof node.location.id !== 'number') {
-      reporter.warn(`exponential: content ${node.id} has no location, left out`);
-      continue;
-    }
-    const id = createNodeId(`exponential-${source}-${node.location.id}`);
-    const fields = fieldsOf(node);
+  const ids: string[] = [];
+  for (const { node, fields } of prepared) {
+    const id = createNodeId(`exponential-${source}-${node.location?.id ?? ''}`);
+    ids.push(id);
     const contentDigest = createContentDigest(fields);
     digests[id] = contentDigest;
     const existing = incremental && previous[id] === contentDigest ? args.getNode?.(id) : undefined;
@@ -383,5 +430,6 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
     created++;
   }
   if (incremental) await args.cache?.set(cacheKey, digests);
+  await args.cache?.set(nodesKey, ids);
   reporter.info(`exponential: ${created} ${type} nodes created, ${touched} unchanged`);
 }

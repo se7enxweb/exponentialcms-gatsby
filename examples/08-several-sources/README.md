@@ -15,5 +15,6 @@ siteaccess, the language and the location id. So:
 | `typeName` | different | `allExponentialContent`, `allCmsRecipe` ... |
 | only `parentId` (same type, siteaccess, language) | **the same** for a location both subtrees hold | one node; both entries create it |
 
-Give each entry its own `typeName` when their subtrees overlap. A failed walk of one entry touches every node of its
-**type**, so entries of one type keep each other's nodes too: nothing is deleted while any of them fails.
+Give each entry its own `typeName` when their subtrees overlap. A failed walk of one entry touches only the nodes
+**that entry** made in its last build (their ids are kept in Gatsby's cache); the other entries keep theirs by their
+own runs.
