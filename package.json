@@ -17,7 +17,7 @@
     "type": "git",
     "url": "git+https://github.com/se7enxweb/exponentialcms-gatsby.git"
   },
-  "license": "GPL-2.0-or-later",
+  "license": "(GPL-2.0-or-later OR LGPL-2.1-or-later OR MIT)",
   "author": "Exponential Foundation and 7x <info@se7enx.com>",
   "type": "commonjs",
   "main": "./dist/cjs/index.js",
@@ -61,6 +61,7 @@
     "gatsby-node.js",
     "README.md",
     "LICENSE",
+    "LICENSE-*",
     "CHANGELOG.md"
   ],
   "sideEffects": false,
