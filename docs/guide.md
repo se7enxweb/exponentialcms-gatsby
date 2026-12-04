@@ -9,7 +9,9 @@ module build is in `dist/esm` and is what `import` resolves to.
 ### The client
 
 Give `url` (and `siteaccess`) and the plugin makes an anonymous client. For protected content add
-`apiKey: process.env.EXPONENTIAL_API_KEY` (a key with `graphql:read`). To use a client of your own (middleware,
+`apiKeyEnv: 'EXPONENTIAL_API_KEY'` (the name of the environment variable that holds a key with `graphql:read`). Do not
+pass the key itself as `apiKey`: plugin options can be read by any page query through
+`allSitePlugin { nodes { pluginOptions } }`. To use a client of your own (middleware,
 retries, another fetch), pass `client` instead of `url`.
 
 ### The selection
@@ -24,8 +26,9 @@ selection: `
 ```
 
 `remoteId`, `modified`, `location { id }` and `urlAlias` are always read. The content id becomes `contentId` and the
-location id `locationId`; the node id is `createNodeId("exponential-<locationId>")`, so a content with two locations
-gives two nodes.
+location id `locationId`. The node id is `createNodeId` of the type name, the site, the siteaccess, the language and
+the location id, so a content with two locations gives two nodes, and two plugin entries (another siteaccess, another
+language) never replace each other's nodes. The incremental cache is kept per entry and parent node as well.
 
 Gatsby reserves `parent`, `children`, `internal` and `fields`; alias such a field (`myParent: parent { id }`).
 

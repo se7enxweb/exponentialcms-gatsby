@@ -23,6 +23,13 @@
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/esm/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "gatsby-node": [
+        "./dist/esm/gatsby-node.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "import": {
@@ -73,14 +80,20 @@
   },
   "peerDependencies": {
     "@exponentialcms/client": "^1.0.0",
-    "@exponentialcms/query": "^1.0.0"
+    "@exponentialcms/query": "^1.0.0",
+    "gatsby": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "gatsby": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#95b848d09f22537d5807a0f4d0eadeb5e4b1cb5c",
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#256ce389e90450424caa13b1e97e18ad2d838932",
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
     "@types/node": "^20.19.43",
     "eslint": "^10.16.0",

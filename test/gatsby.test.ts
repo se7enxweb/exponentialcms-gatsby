@@ -40,7 +40,7 @@ test('sourceNodes creates a node per content with ids from the location', async 
   await sourceNodes(g.args, { client, parentId: 89, selection: 'name', classes: ['ng_article'], depth: 2, language: 'eng-GB', pageSize: 2, maxPages: 3, sortField: 'NAME', sortOrder: 'ASC', typeName: 'CmsPage' });
   assert.equal(g.created.length, 2);
   const first = g.created[0];
-  assert.equal(first?.id, 'gid-exponential-11');
+  assert.equal(first?.id, 'gid-exponential-["CmsPage","","","eng-GB"]-11');
   assert.equal(first?.['contentId'], 1);
   assert.equal(first?.['locationId'], 11);
   assert.equal(first?.['name'], 'N1');
@@ -79,7 +79,7 @@ test('incremental builds touch unchanged nodes and create changed ones', async (
   await run([content(1), content(2)]);
   assert.equal(g.created.length, 2);
   await run([content(1), content(2, { name: 'changed' })]);
-  assert.deepEqual(g.touched, ['gid-exponential-11']);
+  assert.deepEqual(g.touched, ['gid-exponential-["ExponentialContent","","",""]-11']);
   assert.equal(g.created.length, 3);
   assert.equal(g.created[2]?.['name'], 'changed');
   const plain = fakeGatsby();
@@ -107,11 +107,13 @@ test('createSchemaCustomization declares the base fields', () => {
 });
 
 /** A Joi stand-in that records the chain of each schema. */
+type FakeSchema = JoiSchemaLike & { chain: string[]; keys?: Record<string, JoiSchemaLike> };
 function fakeJoi(): JoiLike {
-  const schema = (kind: string, chain: string[] = [kind]): JoiSchemaLike & { chain: string[]; keys?: Record<string, JoiSchemaLike> } => {
-    const next = (step: string) => schema(kind, [...chain, step]);
+  const schema = (kind: string, chain: string[] = [kind], keys?: Record<string, JoiSchemaLike>): FakeSchema => {
+    const next = (step: string) => schema(kind, [...chain, step], keys);
     return {
       chain,
+      ...(keys ? { keys } : {}),
       required: () => next('required'),
       description: () => next('description'),
       default: (v) => next(`default:${JSON.stringify(v)}`),
@@ -121,10 +123,12 @@ function fakeJoi(): JoiLike {
       uri: () => next('uri'),
       pattern: (r) => next(`pattern:${r.source}`),
       valid: (...v) => next(`valid:${v.join('|')}`),
+      xor: (...p) => next(`xor:${p.join('|')}`),
+      oxor: (...p) => next(`oxor:${p.join('|')}`),
     };
   };
   return {
-    object: (keys) => Object.assign(schema('object'), keys ? { keys } : {}),
+    object: (keys) => schema('object', ['object'], keys),
     string: () => schema('string'),
     number: () => schema('number'),
     boolean: () => schema('boolean'),
@@ -132,12 +136,63 @@ function fakeJoi(): JoiLike {
   };
 }
 
-test('pluginOptionsSchema describes every option', () => {
-  const result = pluginOptionsSchema({ Joi: fakeJoi() }) as JoiSchemaLike & { keys: Record<string, { chain: string[] }> };
-  assert.deepEqual(Object.keys(result.keys).sort(), ['apiKey', 'classes', 'client', 'depth', 'incremental', 'language', 'maxPages', 'pageSize', 'parentId', 'plugins', 'selection', 'siteaccess', 'sortField', 'sortOrder', 'typeName', 'url'].sort());
-  assert.ok(result.keys['parentId']?.chain.includes('required'));
-  assert.ok(result.keys['selection']?.chain.includes('required'));
-  assert.ok(result.keys['apiKey']?.chain.some((s) => s.startsWith('pattern:')));
-  assert.ok(result.keys['typeName']?.chain.includes('default:"ExponentialContent"'));
+test('pluginOptionsSchema describes every option, one of client and url, one of apiKey and apiKeyEnv', () => {
+  const result = pluginOptionsSchema({ Joi: fakeJoi() }) as FakeSchema;
+  const keys = (result.keys ?? {}) as Record<string, FakeSchema>;
+  assert.deepEqual(Object.keys(keys).sort(), ['apiKey', 'apiKeyEnv', 'classes', 'client', 'depth', 'incremental', 'language', 'maxPages', 'pageSize', 'parentId', 'plugins', 'selection', 'siteaccess', 'sortField', 'sortOrder', 'typeName', 'url'].sort());
+  assert.ok(keys['parentId']?.chain.includes('required'));
+  assert.ok(keys['selection']?.chain.includes('required'));
+  assert.ok(keys['apiKey']?.chain.some((s) => s.startsWith('pattern:')));
+  assert.ok(keys['apiKeyEnv']?.chain.some((s) => s.startsWith('pattern:')));
+  assert.ok(keys['typeName']?.chain.includes('default:"ExponentialContent"'));
+  assert.deepEqual(result.chain.slice(-2), ['xor:client|url', 'oxor:apiKey|apiKeyEnv']);
 });
 
+test('node ids and the cache key separate type, site, siteaccess, language and parent', async () => {
+  const ids = new Set<string>();
+  for (const extra of [{}, { language: 'ger-DE' }, { typeName: 'Other' }, { siteaccess: 'eng' }]) {
+    const g = fakeGatsby();
+    await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name', ...extra });
+    ids.add(g.created[0]?.id ?? '');
+  }
+  assert.equal(ids.size, 4);
+  const g = fakeGatsby();
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 89, selection: 'name' });
+  await sourceNodes(g.args, { client: clientOf([page([content(1)], null)]), parentId: 90, selection: 'name' });
+  assert.deepEqual([...g.cacheData.keys()], ['exponential-digests:["ExponentialContent","","",""]:89', 'exponential-digests:["ExponentialContent","","",""]:90']);
+  const endpoint = fakeGatsby();
+  await sourceNodes(endpoint.args, { client: Object.assign(clientOf([page([content(1)], null)]), { endpoint: 'https://a.example/api/graphql' }), parentId: 89, selection: 'name' });
+  assert.match(endpoint.created[0]?.id ?? '', /https:\/\/a\.example\/api\/graphql/);
+});
+
+test('apiKeyEnv reads the key from the environment; apiKey warns; client and url together are refused', async () => {
+  const both = fakeGatsby();
+  await sourceNodes(both.args, { client: clientOf([]), url: 'https://x', parentId: 1, selection: 'name' });
+  assert.match(both.panics[0] ?? '', /a client or a url, not both/);
+  const missing = fakeGatsby();
+  await sourceNodes(missing.args, { url: 'https://x', apiKeyEnv: 'EXPONENTIAL_TEST_KEY_NOT_SET', parentId: 1, selection: 'name' });
+  assert.match(missing.panics[0] ?? '', /EXPONENTIAL_TEST_KEY_NOT_SET is not set/);
+  const badName = fakeGatsby();
+  await sourceNodes(badName.args, { url: 'https://x', apiKeyEnv: 'A-B', parentId: 1, selection: 'name' });
+  assert.match(badName.panics[0] ?? '', /not an environment variable name/);
+  const seen: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init) => {
+    seen.push(new Headers(init?.headers).get('authorization') ?? '');
+    return new Response(JSON.stringify({ data: page([], null) }), { headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    process.env['EXPONENTIAL_TEST_KEY'] = 'expk_1_fromenv';
+    const env = fakeGatsby();
+    await sourceNodes(env.args, { url: 'https://x', apiKeyEnv: 'EXPONENTIAL_TEST_KEY', parentId: 1, selection: 'name' });
+    assert.deepEqual(env.panics, []);
+    assert.equal(env.warnings.length, 0);
+    const inline = fakeGatsby();
+    await sourceNodes(inline.args, { url: 'https://x', apiKey: 'expk_1_inline', parentId: 1, selection: 'name' });
+    assert.match(inline.warnings[0] ?? '', /pluginOptions.*use apiKeyEnv/);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env['EXPONENTIAL_TEST_KEY'];
+  }
+  assert.deepEqual(seen, ['Bearer expk_1_fromenv', 'Bearer expk_1_inline']);
+});

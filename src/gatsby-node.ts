@@ -17,11 +17,16 @@ import { apiKey, createClient, type ExponentialClient } from '@exponentialcms/cl
 import { collectChildren, type SortField, type SortOrder, type WalkedNode, type WalkOptions } from '@exponentialcms/query';
 
 export interface ExponentialGatsbyOptions {
-  /** A client of yours; or url (+ siteaccess, apiKey) and the plugin makes one. */
+  /** A client of yours; or url (+ siteaccess, apiKeyEnv) and the plugin makes one. Exactly one of client and url. */
   client?: Pick<ExponentialClient, 'request'>;
   url?: string;
   siteaccess?: string;
-  /** A personal API key (expk_...), from the build's environment. */
+  /**
+   * The name of the environment variable that holds a personal API key (EXPONENTIAL_API_KEY). Preferred over apiKey:
+   * Gatsby keeps plugin options in its data layer, where `allSitePlugin { nodes { pluginOptions } }` can read them.
+   */
+  apiKeyEnv?: string;
+  /** A personal API key (expk_...). Avoid it: it becomes queryable through SitePlugin.pluginOptions. Use apiKeyEnv. */
   apiKey?: string;
   /** The node the content is below. */
   parentId: number;
@@ -79,7 +84,8 @@ export interface JoiSchemaLike {
   uri(options?: Record<string, unknown>): JoiSchemaLike;
   pattern(regex: RegExp): JoiSchemaLike;
   valid(...values: unknown[]): JoiSchemaLike;
-  xor?(...peers: string[]): JoiSchemaLike;
+  xor(...peers: string[]): JoiSchemaLike;
+  oxor(...peers: string[]): JoiSchemaLike;
 }
 
 export interface JoiLike {
@@ -93,7 +99,7 @@ export interface JoiLike {
 const DEFAULT_TYPE = 'ExponentialContent';
 const TYPE_NAME = /^[A-Z][A-Za-z0-9_]*$/;
 const RESERVED = ['parent', 'children', 'internal', 'fields', 'contentId', 'locationId'];
-const CACHE_KEY = 'exponential-digests';
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function typeNameOf(options: ExponentialGatsbyOptions): string {
   const name = options.typeName ?? DEFAULT_TYPE;
@@ -101,13 +107,33 @@ function typeNameOf(options: ExponentialGatsbyOptions): string {
   return name;
 }
 
+function envValue(name: string): string | undefined {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+}
+
 function clientOf(options: ExponentialGatsbyOptions): Pick<ExponentialClient, 'request'> {
+  if (options.client && options.url) throw new TypeError('The plugin takes a client or a url, not both');
   if (options.client) return options.client;
   if (!options.url) throw new TypeError('The plugin needs a client or a url');
   const settings: Parameters<typeof createClient>[0] = { url: options.url };
   if (options.siteaccess) settings.siteaccess = options.siteaccess;
-  if (options.apiKey) settings.auth = apiKey(options.apiKey);
+  let key = options.apiKey;
+  if (options.apiKeyEnv !== undefined) {
+    if (!ENV_NAME.test(options.apiKeyEnv)) throw new TypeError(`${options.apiKeyEnv} is not an environment variable name`);
+    key = envValue(options.apiKeyEnv);
+    if (!key) throw new TypeError(`The environment variable ${options.apiKeyEnv} is not set`);
+  }
+  if (key) settings.auth = apiKey(key);
   return createClient(settings);
+}
+
+/**
+ * What makes the nodes of one plugin entry unique: the type, the site, the siteaccess and the language, so two entries
+ * (another siteaccess, another language) never create or touch each other's nodes.
+ */
+function sourceKey(options: ExponentialGatsbyOptions, type: string): string {
+  const site = options.url ?? (options.client as { endpoint?: unknown } | undefined)?.endpoint;
+  return JSON.stringify([type, typeof site === 'string' ? site : '', options.siteaccess ?? '', options.language ?? '']);
 }
 
 /**
@@ -120,7 +146,8 @@ export function pluginOptionsSchema({ Joi }: { Joi: JoiLike }): JoiSchemaLike {
     client: Joi.object().description('A client of @exponentialcms/client (instead of url)'),
     url: Joi.string().uri({ scheme: ['http', 'https'] }).description('The site address, e.g. https://www.example.com'),
     siteaccess: Joi.string().description('The siteaccess to read'),
-    apiKey: Joi.string().pattern(/^expk_\S+$/).description('A personal API key from the environment (never commit it)'),
+    apiKeyEnv: Joi.string().pattern(ENV_NAME).description('The environment variable that holds a personal API key (preferred over apiKey)'),
+    apiKey: Joi.string().pattern(/^expk_\S+$/).description('A personal API key; avoid it, plugin options are queryable through SitePlugin.pluginOptions'),
     parentId: Joi.number().integer().min(1).required().description('The node the content is below'),
     selection: Joi.string().required().description('The GraphQL fields of each content'),
     classes: Joi.array().items(Joi.string()).description('Content classes to read'),
@@ -133,7 +160,9 @@ export function pluginOptionsSchema({ Joi }: { Joi: JoiLike }): JoiSchemaLike {
     typeName: Joi.string().pattern(TYPE_NAME).default(DEFAULT_TYPE).description('The GraphQL type of the nodes'),
     incremental: Joi.boolean().default(true).description('Touch unchanged nodes instead of creating them again'),
     plugins: Joi.array(),
-  });
+  })
+    .xor('client', 'url')
+    .oxor('apiKey', 'apiKeyEnv');
 }
 
 /**
@@ -178,6 +207,11 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
   const { actions, createNodeId, createContentDigest, reporter } = args;
   const type = typeNameOf(options);
   const incremental = options.incremental !== false && args.cache !== undefined;
+  const source = sourceKey(options, type);
+  const cacheKey = `exponential-digests:${source}:${options.parentId}`;
+  if (options.apiKey) {
+    reporter.warn('exponential: the apiKey plugin option is readable by anyone who can query the site data (allSitePlugin { nodes { pluginOptions } }); use apiKeyEnv instead');
+  }
   let nodes: WalkedNode<{ urlAlias?: string | null }>[];
   try {
     const walk: WalkOptions = { parentId: options.parentId, selection: `${options.selection} urlAlias` };
@@ -198,7 +232,7 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
     return;
   }
 
-  const previous = incremental ? ((await args.cache?.get(CACHE_KEY)) as Record<string, string> | undefined) ?? {} : {};
+  const previous = incremental ? ((await args.cache?.get(cacheKey)) as Record<string, string> | undefined) ?? {} : {};
   const digests: Record<string, string> = {};
   let created = 0;
   let touched = 0;
@@ -207,7 +241,7 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
       reporter.warn(`exponential: content ${node.id} has no location, left out`);
       continue;
     }
-    const id = createNodeId(`exponential-${node.location.id}`);
+    const id = createNodeId(`exponential-${source}-${node.location.id}`);
     const fields = fieldsOf(node);
     const contentDigest = createContentDigest(fields);
     digests[id] = contentDigest;
@@ -220,6 +254,6 @@ export async function sourceNodes(args: SourceNodesArgsLike, options: Exponentia
     actions.createNode({ ...fields, id, parent: null, children: [], internal: { type, contentDigest } });
     created++;
   }
-  if (incremental) await args.cache?.set(CACHE_KEY, digests);
+  if (incremental) await args.cache?.set(cacheKey, digests);
   reporter.info(`exponential: ${created} ${type} nodes created, ${touched} unchanged`);
 }

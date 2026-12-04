@@ -24,7 +24,7 @@ test('sourceNodes creates nodes for the children of the root of the siteaccess',
   assert.deepEqual(panics, []);
   assert.ok(created.length > 0, 'the root has children');
   for (const node of created) {
-    assert.equal(node.id, `exponential-${String(node['locationId'])}`);
+    assert.ok(node.id.startsWith("exponential-") && node.id.endsWith(`-${String(node["locationId"])}`), node.id);
     assert.equal(typeof node['contentId'], 'number');
     assert.equal(typeof node['name'], 'string');
     assert.equal(node.internal.type, 'ExponentialContent');

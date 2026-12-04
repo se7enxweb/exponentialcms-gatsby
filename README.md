@@ -46,21 +46,25 @@ module.exports = {
 | Export | What it does |
 |---|---|
 | package root (`gatsby-node.js`) | the plugin: `sourceNodes`, `pluginOptionsSchema`, `createSchemaCustomization` |
-| `sourceNodes(args, options)` | creates a node per content (id `createNodeId("exponential-<locationId>")`), touches unchanged ones when incremental; on a failed walk touches the nodes of the last build and calls `reporter.panicOnBuild` |
+| `sourceNodes(args, options)` | creates a node per content (id from `createNodeId` of the type, site, siteaccess, language and location id), touches unchanged ones when incremental; on a failed walk touches the nodes of the last build and calls `reporter.panicOnBuild` |
 | `pluginOptionsSchema({ Joi })` | the options schema |
 | `createSchemaCustomization({ actions }, options)` | declares `contentId`, `locationId`, `remoteId`, `modified`, `urlAlias` of the node type |
 
-Options: `client` or `url` (+ `siteaccess`, `apiKey`), `parentId`, `selection`, `classes`, `depth`, `language`,
+Options: `client` or `url` (exactly one; + `siteaccess`, `apiKeyEnv`), `parentId`, `selection`, `classes`, `depth`, `language`,
 `pageSize`, `maxPages`, `sortField`, `sortOrder`, `typeName` (default `ExponentialContent`), `incremental` (default
 true).
 
 ## Security
 
-- Selections are checked with `checkSelection`; values travel as GraphQL variables.
+- Selections are checked with `checkSelection` when `sourceNodes` starts the walk (in `walkChildren` of
+  `@exponentialcms/query`), before any request; a bad selection fails the build through `panicOnBuild`. Values travel
+  as GraphQL variables.
 - A walk that cannot reach the end deletes nothing: the nodes of the last build are touched, so Gatsby keeps them, and
   the build fails (`panicOnBuild`) instead of publishing a partial site.
-- Give an API key through the environment (`apiKey: process.env.EXPONENTIAL_API_KEY`), never in the repository. Gatsby
-  writes plugin options into its cache folder, so keep `.cache` out of anything you publish.
+- Give an API key by the name of its environment variable: `apiKeyEnv: 'EXPONENTIAL_API_KEY'`. The plugin reads the
+  variable when it runs. Do not pass the key itself as `apiKey`: Gatsby keeps plugin options in its data layer, where
+  any page query can read them (`allSitePlugin { nodes { pluginOptions } }`), and in its cache folder. The plugin
+  warns when `apiKey` is used.
 - The fields Gatsby reserves (`parent`, `children`, `internal`, `fields`) and the plugin's own (`contentId`,
   `locationId`) are refused in the selection; use a GraphQL alias.
 
