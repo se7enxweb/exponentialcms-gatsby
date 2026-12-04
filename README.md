@@ -72,6 +72,53 @@ true).
 
 More in [docs/guide.md](docs/guide.md).
 
+## Features
+
+- **One node per content location** below a node, typed `ExponentialContent` (or your `typeName`), with `contentId`,
+  `locationId`, `remoteId`, `modified`, `urlAlias` and the fields of your GraphQL `selection`.
+- **A complete walk or nothing**: cursor pagination over every page; a walk that cannot reach the end creates nothing,
+  keeps every node of the last build and fails the build.
+- **Incremental builds**: unchanged nodes are touched through Gatsby's cache; removed content is deleted by Gatsby.
+- **Explicit base types**, so page queries work on an empty site.
+- **Several entries**: siteaccesses, languages, subtrees and types without colliding node ids.
+- **Keys out of the data layer**: `apiKeyEnv` names an environment variable; `apiKey` warns.
+- **Options validated by Gatsby** before the build (`pluginOptionsSchema`).
+- No import of `gatsby`, no runtime dependencies; ESM and CommonJS with types.
+
+## Compatibility
+
+| | Supported | Tested in CI |
+|---|---|---|
+| Node.js | 20, 22, 24 | yes |
+| Gatsby | 5.x (optional peer, never imported) | no: tested against a stand-in of Gatsby's arguments |
+| `@exponentialcms/client`, `@exponentialcms/query` | 1.x (peers) | yes |
+| Exponential | 6.0 and later, GraphQL API on | daily live job against a site |
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)**: reading paths for beginners, Gatsby developers, operations and
+maintainers.
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | from a Gatsby site to pages of CMS content |
+| [Installation](docs/installation.md), [Configuration](docs/configuration.md) | versions; every option |
+| [API reference](docs/api-reference.md) | every export, generated from the source |
+| [Source plugin](docs/source-plugin.md), [Node model](docs/node-model.md), [Pages](docs/pages.md) | how it works and how to use the nodes |
+| [Incremental builds](docs/incremental-builds.md), [Failed walks](docs/failed-walks.md), [Rebuilds on webhooks](docs/rebuilds-with-webhooks.md) | builds in production |
+| [Authentication](docs/authentication.md), [Errors](docs/errors-and-retries.md), [Caching](docs/caching.md), [SSG/DSG/SSR](docs/rendering-ssr-ssg-edge.md), [Languages](docs/i18n.md) | guides |
+| [Testing](docs/testing.md), [Security](docs/security.md), [Performance](docs/performance.md) | |
+| [Troubleshooting](docs/troubleshooting.md), [FAQ](docs/faq.md), [Glossary](docs/glossary.md), [Exponential background](docs/exponential-background.md) | help |
+| [Upgrading](docs/upgrading.md), [Maintainers](docs/maintainers.md) | policy and development |
+| [Examples](examples/README.md) | 10 runnable programs |
+
+## Development
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build && npm run check:cjs && npm run docs:check && npm run examples
+```
+
 ## License
 
 GNU General Public License v2.0 or (at your option) any later version. Copyright (C) Exponential Foundation and 7x.

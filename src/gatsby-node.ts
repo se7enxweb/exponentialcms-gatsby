@@ -16,6 +16,33 @@
 import { apiKey, createClient, type ExponentialClient } from '@exponentialcms/client';
 import { collectChildren, type SortField, type SortOrder, type WalkedNode, type WalkOptions } from '@exponentialcms/query';
 
+/**
+ * The options of the plugin, as written in `gatsby-config` under `options`. Exactly one of `client` and `url`;
+ * `parentId` and `selection` are required. Gatsby validates them with {@link pluginOptionsSchema} before the build
+ * starts. See docs/configuration.md for every option with its default.
+ *
+ * @example
+ * ```ts
+ * import type { ExponentialGatsbyOptions } from '@exponentialcms/gatsby';
+ *
+ * const options: ExponentialGatsbyOptions = {
+ *   url: 'https://www.example.com',
+ *   siteaccess: 'site',
+ *   apiKeyEnv: 'EXPONENTIAL_API_KEY', // the name of the variable, never the key
+ *   parentId: 89,
+ *   depth: 3,
+ *   classes: ['ng_article'],
+ *   selection: 'name ... on ng_article { title intro { html } }',
+ *   language: 'eng-GB',
+ *   pageSize: 50,
+ *   maxPages: 1000,
+ *   sortField: 'PUBLISHED',
+ *   sortOrder: 'DESC',
+ *   typeName: 'ExponentialContent',
+ *   incremental: true,
+ * };
+ * ```
+ */
 export interface ExponentialGatsbyOptions {
   /** A client of yours; or url (+ siteaccess, apiKeyEnv) and the plugin makes one. Exactly one of client and url. */
   client?: Pick<ExponentialClient, 'request'>;
@@ -45,7 +72,19 @@ export interface ExponentialGatsbyOptions {
   incremental?: boolean;
 }
 
-/** A Gatsby node as this plugin creates it. */
+/**
+ * A Gatsby node as this plugin creates it: the fields of your selection, `contentId`, `locationId`, `remoteId`,
+ * `modified` and `urlAlias`, plus Gatsby's `id`, `parent`, `children` and `internal`.
+ *
+ * @example
+ * ```ts
+ * import type { GatsbyNodeInput } from '@exponentialcms/gatsby';
+ *
+ * function pathOf(node: GatsbyNodeInput): string {
+ *   return `/${String(node['urlAlias'] ?? `node/${String(node['locationId'])}`)}`;
+ * }
+ * ```
+ */
 export interface GatsbyNodeInput {
   id: string;
   parent: null;
@@ -54,7 +93,24 @@ export interface GatsbyNodeInput {
   [field: string]: unknown;
 }
 
-/** The part of Gatsby's sourceNodes arguments the plugin uses. */
+/**
+ * The part of Gatsby's `sourceNodes` arguments the plugin uses, typed structurally so the package never imports
+ * `gatsby`. A test passes an object of this shape (see examples/_mock/gatsby.mts).
+ *
+ * @example
+ * ```ts
+ * import { createHash } from 'node:crypto';
+ * import type { SourceNodesArgsLike } from '@exponentialcms/gatsby';
+ *
+ * const created: unknown[] = [];
+ * const args: SourceNodesArgsLike = {
+ *   actions: { createNode: (node) => created.push(node), touchNode: () => undefined },
+ *   createNodeId: (input) => createHash('sha1').update(input).digest('hex'),
+ *   createContentDigest: (input) => createHash('md5').update(JSON.stringify(input)).digest('hex'),
+ *   reporter: { info: console.log, warn: console.warn, panicOnBuild: (message) => { throw new Error(message); } },
+ * };
+ * ```
+ */
 export interface SourceNodesArgsLike {
   actions: {
     createNode(node: GatsbyNodeInput): unknown;
@@ -68,12 +124,35 @@ export interface SourceNodesArgsLike {
   cache?: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<unknown> };
 }
 
-/** The part of Gatsby's createSchemaCustomization arguments the plugin uses. */
+/**
+ * The part of Gatsby's `createSchemaCustomization` arguments the plugin uses.
+ *
+ * @example
+ * ```ts
+ * import { createSchemaCustomization, type SchemaCustomizationArgsLike } from '@exponentialcms/gatsby';
+ *
+ * const typeDefs: string[] = [];
+ * const args: SchemaCustomizationArgsLike = { actions: { createTypes: (defs) => typeDefs.push(defs) } };
+ * createSchemaCustomization(args, { typeName: 'CmsPage' });
+ * ```
+ */
 export interface SchemaCustomizationArgsLike {
   actions: { createTypes(typeDefs: string): unknown };
 }
 
-/** The Joi methods the options schema uses (Gatsby passes its own Joi). */
+/**
+ * The methods of a Joi schema that {@link pluginOptionsSchema} calls. Gatsby passes its own Joi; tests can pass a
+ * stand-in that records the calls.
+ *
+ * @example
+ * ```ts
+ * import type { JoiSchemaLike } from '@exponentialcms/gatsby';
+ *
+ * function describe(schema: JoiSchemaLike): JoiSchemaLike {
+ *   return schema.description('documented');
+ * }
+ * ```
+ */
 export interface JoiSchemaLike {
   required(): JoiSchemaLike;
   description(text: string): JoiSchemaLike;
@@ -88,6 +167,17 @@ export interface JoiSchemaLike {
   oxor(...peers: string[]): JoiSchemaLike;
 }
 
+/**
+ * The part of Joi that {@link pluginOptionsSchema} uses: `object`, `string`, `number`, `boolean` and `array`.
+ *
+ * @example
+ * ```ts
+ * import { pluginOptionsSchema, type JoiLike } from '@exponentialcms/gatsby';
+ *
+ * declare const Joi: JoiLike; // Gatsby passes its own
+ * const schema = pluginOptionsSchema({ Joi });
+ * ```
+ */
 export interface JoiLike {
   object(keys?: Record<string, JoiSchemaLike>): JoiSchemaLike;
   string(): JoiSchemaLike;
@@ -137,9 +227,21 @@ function sourceKey(options: ExponentialGatsbyOptions, type: string): string {
 }
 
 /**
- * The options schema Gatsby validates gatsby-config against.
+ * The options schema Gatsby validates `gatsby-config` against before the build: types, the required `parentId`
+ * and `selection`, defaults (`depth` 1, `pageSize` 100, `maxPages` 10 000, `typeName` ExponentialContent,
+ * `incremental` true), exactly one of `client` and `url`, at most one of `apiKey` and `apiKeyEnv`. The package
+ * root (`gatsby-node.js`) exports it, so Gatsby finds it by itself.
  *
- *   exports.pluginOptionsSchema = pluginOptionsSchema;
+ * @param args - `{ Joi }`, as Gatsby passes it.
+ * @returns The Joi object schema.
+ *
+ * @example
+ * ```ts
+ * // gatsby-node.ts of a site that wraps the plugin
+ * import { pluginOptionsSchema } from '@exponentialcms/gatsby';
+ *
+ * export { pluginOptionsSchema };
+ * ```
  */
 export function pluginOptionsSchema({ Joi }: { Joi: JoiLike }): JoiSchemaLike {
   return Joi.object({
@@ -166,10 +268,21 @@ export function pluginOptionsSchema({ Joi }: { Joi: JoiLike }): JoiSchemaLike {
 }
 
 /**
- * Declares the base fields of the node type, so queries work even before any content exists; the fields of your
- * selection are inferred.
+ * Declares the base fields of the node type (`contentId: Int!`, `locationId: Int!`, `remoteId`, `modified: Date`,
+ * `urlAlias`), so page queries that name them work even when no content exists yet; the fields of your selection
+ * are inferred by Gatsby from the nodes.
  *
- *   exports.createSchemaCustomization = createSchemaCustomization;
+ * @param args - Gatsby's arguments (only `actions.createTypes` is used).
+ * @param options - The plugin options (only `typeName` is read).
+ * @throws TypeError when `typeName` is not a GraphQL type name.
+ *
+ * @example
+ * ```ts
+ * import { createSchemaCustomization } from '@exponentialcms/gatsby';
+ *
+ * createSchemaCustomization({ actions: { createTypes: (defs) => console.log(defs) } }, { typeName: 'ExponentialContent' });
+ * // prints the type ExponentialContent with contentId, locationId, remoteId, modified (a Date) and urlAlias
+ * ```
  */
 export function createSchemaCustomization({ actions }: SchemaCustomizationArgsLike, options: Partial<ExponentialGatsbyOptions> = {}): void {
   const type = typeNameOf({ parentId: 1, selection: 'id', ...options });
@@ -198,10 +311,25 @@ function fieldsOf(node: WalkedNode<{ urlAlias?: string | null }>): Record<string
 }
 
 /**
- * Creates a node per content below options.parentId. A failed walk creates nothing, touches every node of the last
- * build (so Gatsby deletes none) and calls reporter.panicOnBuild.
+ * Creates one Gatsby node per content location below `options.parentId`, read with a cursor walk of
+ * `@exponentialcms/query`. With `incremental` (the default) and Gatsby's cache, nodes whose content digest did not
+ * change since the last build are touched instead of created again. A walk that does not reach the end creates
+ * nothing, touches every node of the type from the last build (so Gatsby deletes none) and calls
+ * `reporter.panicOnBuild`: a partial site is never published.
  *
- *   exports.sourceNodes = (args, options) => sourceNodes(args, options);
+ * @param args - Gatsby's `sourceNodes` arguments (see {@link SourceNodesArgsLike}).
+ * @param options - The plugin options.
+ * @throws TypeError when `typeName` is invalid; Error when the selection reads a reserved field name.
+ *
+ * @example
+ * ```ts
+ * import { createClient } from '@exponentialcms/client';
+ * import { sourceNodes } from '@exponentialcms/gatsby';
+ *
+ * // a gatsby-node of your own that calls the plugin with a client you configured (retries, middleware ...)
+ * const cms = createClient({ url: 'https://www.example.com', siteaccess: 'site', retry: { attempts: 5 } });
+ * await sourceNodes(gatsbyArgs, { client: cms, parentId: 89, depth: 3, selection: 'name' });
+ * ```
  */
 export async function sourceNodes(args: SourceNodesArgsLike, options: ExponentialGatsbyOptions): Promise<void> {
   const { actions, createNodeId, createContentDigest, reporter } = args;

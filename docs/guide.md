@@ -1,92 +1,85 @@
-# Guide: Exponential with Gatsby 5
+# Guide: the plugin on one page
 
-## Setup
+**What this is.** `@exponentialcms/gatsby` in one tour: setup, the selection, types, pages, failures, incremental
+builds, rebuilds. Each section links to its deep dive. **When to use it.** A first read, or a refresher.
 
-Add the plugin to `gatsby-config.js` (see the README). The package root is the plugin: Gatsby loads its
-`gatsby-node.js`, which re-exports the CommonJS build. The package is CommonJS at its root for that reason; the ES
-module build is in `dist/esm` and is what `import` resolves to.
-
-### The client
-
-Give `url` (and `siteaccess`) and the plugin makes an anonymous client. For protected content add
-`apiKeyEnv: 'EXPONENTIAL_API_KEY'` (the name of the environment variable that holds a key with `graphql:read`). Do not
-pass the key itself as `apiKey`: plugin options can be read by any page query through
-`allSitePlugin { nodes { pluginOptions } }`. To use a client of your own (middleware,
-retries, another fetch), pass `client` instead of `url`.
-
-### The selection
-
-The fields of each content, as GraphQL. Fields of a content class go into inline fragments:
+Quick example:
 
 ```js
-selection: `
-  name
-  ... on ng_article { title intro { xml } body { xml } image { alt variations(aliases: ["i480", "i1200"]) { alias url width height } } }
-`
-```
-
-`remoteId`, `modified`, `location { id }` and `urlAlias` are always read. The content id becomes `contentId` and the
-location id `locationId`. The node id is `createNodeId` of the type name, the site, the siteaccess, the language and
-the location id, so a content with two locations gives two nodes, and two plugin entries (another siteaccess, another
-language) never replace each other's nodes. The incremental cache is kept per entry and parent node as well.
-
-Gatsby reserves `parent`, `children`, `internal` and `fields`; alias such a field (`myParent: parent { id }`).
-
-## Types
-
-`createSchemaCustomization` declares the base fields (`contentId`, `locationId`, `remoteId`, `modified` as a Date,
-`urlAlias`), so queries for them work even when there is no content yet. The fields of your selection are inferred;
-declare them too (in your own `createSchemaCustomization`) when an empty site must still build:
-
-```js
-exports.createSchemaCustomization = ({ actions }) => actions.createTypes(`
-  type ExponentialContent implements Node { name: String }
-`);
-```
-
-Two sources (another parent, another siteaccess) need two plugin entries with different `typeName`s.
-
-## Pages
-
-```js
-// gatsby-node.js of your site
-exports.createPages = async ({ graphql, actions }) => {
-  const { data } = await graphql('{ allExponentialContent { nodes { id urlAlias } } }');
-  for (const node of data.allExponentialContent.nodes) {
-    if (!/^[a-z0-9/_-]+$/.test(node.urlAlias)) continue; // a safe path only
-    actions.createPage({ path: `/${node.urlAlias}/`, component: require.resolve('./src/templates/content.js'), context: { id: node.id } });
-  }
+// gatsby-config.js
+module.exports = {
+  plugins: [{
+    resolve: '@exponentialcms/gatsby',
+    options: { url: 'https://www.example.com', siteaccess: 'site', parentId: 89, depth: 3, classes: ['ng_article'],
+               selection: 'name ... on ng_article { title intro { xml } }' },
+  }],
 };
 ```
 
-Rich text: render `body.xml` with `@exponentialcms/react`'s `RichText` (Gatsby is React), which builds elements from
-the parsed tree and keeps safe links only.
+## Setup
+
+The package root is the plugin: Gatsby loads its `gatsby-node.js` (CommonJS), which re-exports the build. `import`
+resolves to the ESM build for code of your own. See [installation.md](installation.md).
+
+## The client
+
+Give `url` (and `siteaccess`): the plugin makes an anonymous client. For content the anonymous user may not read, add
+`apiKeyEnv: 'EXPONENTIAL_API_KEY'`, the **name** of the variable holding a key with `graphql:read`. Never `apiKey`:
+plugin options are readable by page queries (`allSitePlugin { nodes { pluginOptions } }`). For retries, middleware or
+another fetch, pass `client` instead of `url`. See [authentication.md](authentication.md).
+
+## The selection
+
+GraphQL fields of each content; class fields in inline fragments:
+
+```js
+const selection = `
+  name
+  ... on ng_article { title intro { xml } body { xml } image { alt variations(aliases: ["i480", "i1200"]) { alias url width height } } }
+`;
+```
+
+`remoteId`, `modified`, `location { id }` and `urlAlias` are always read; `id` becomes `contentId`, the location id
+`locationId`. Gatsby's names (`parent`, `children`, `internal`, `fields`) and the plugin's (`contentId`,
+`locationId`) must be aliased. See [node-model.md](node-model.md).
+
+## Node ids
+
+`createNodeId` of the type, the site, the siteaccess, the language and the location id: a content with two locations
+gives two nodes, and entries for other siteaccesses or languages never replace each other's nodes. Entries of the same
+type, siteaccess and language whose subtrees overlap do share nodes: give them their own `typeName`.
+
+## Types
+
+The base fields are declared, the selection's fields inferred. Declare fields an empty site must still know
+([node-model.md](node-model.md#declared-and-inferred-types)).
+
+## Pages
+
+`createPages` reads `allExponentialContent { nodes { id urlAlias } }` and creates a page per safe alias; templates
+query `exponentialContent(id: { eq: $id })`. Rich text: `body { xml }` with `@exponentialcms/react`'s `RichText`. See
+[pages.md](pages.md).
 
 ## Failed walks
 
-The walk (`collectChildren` of `@exponentialcms/query`) throws when a page has no cursor, a cursor repeats, there are
-more than `maxPages` pages, or a request fails. The plugin then:
-
-1. creates no node,
-2. touches every node of its type that the last build created (Gatsby deletes nodes that were neither created nor
-   touched, so they all stay),
-3. calls `reporter.panicOnBuild`: `gatsby build` stops; `gatsby develop` reports it and keeps the old content.
+A walk that does not reach the end creates nothing, touches every node of its type and fails the build
+(`panicOnBuild`); `gatsby develop` keeps serving the old nodes. See [failed-walks.md](failed-walks.md).
 
 ## Incremental builds
 
-With `incremental` (the default) the plugin keeps the content digest of every node in its cache. A content whose
-digest did not change is touched instead of created again. Content that is gone is neither created nor touched, and
-Gatsby removes its node. `gatsby clean` clears the cache; the next build creates everything.
+Digests in Gatsby's cache: unchanged nodes are touched, changed ones created again, removed ones deleted by Gatsby.
+The walk still reads everything. `gatsby clean` starts from scratch. See [incremental-builds.md](incremental-builds.md).
 
-## Revalidation with webhooks
+## Rebuilds
 
-Point the site's webhook at your host's build hook (Gatsby Cloud, Netlify, a GitHub Action) through a small function
-that checks the signature with `createWebhookReceiver()` of the client; read the body raw, or the signature breaks.
+Point the CMS's webhook at a small receiver that verifies the signature with `createWebhookReceiver()` of the client
+and calls your host's build hook. See [rebuilds-with-webhooks.md](rebuilds-with-webhooks.md).
 
 ## Troubleshooting
 
 - `Cannot query field "body" on type "Content"`: put class fields into an inline fragment.
 - "reserves; use a GraphQL alias": rename the field in the selection.
-- "could not be read completely": see the end of the message for the reason (HTTP status, repeated cursor ...).
-- "node ... cannot be read": the parent id is wrong for the siteaccess, or the anonymous user may not read it.
-- Nodes missing after a changed selection: run `gatsby clean` once.
+- "could not be read completely": the reason is at the end of the message.
+- "node ... cannot be read": the parent id is wrong for the siteaccess, or the build's user may not read it.
+
+More: [troubleshooting.md](troubleshooting.md).
