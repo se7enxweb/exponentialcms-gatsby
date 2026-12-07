@@ -35,8 +35,10 @@ show (Gatsby's page data JSON holds what a page **query** asks for). So:
 ## Rich text and HTML
 
 `intro { html }` is HTML made by the server from editors' content. Rendering it with `dangerouslySetInnerHTML`
-trusts your editors. For an allow-list renderer that builds React elements, select `body { xml }` and render it with
-`@exponentialcms/react`'s `RichText`.
+trusts every editor with script on your site: do not. Select `body { xml }` and render it with `RichText` of
+`@exponentialcms/gatsby/react` (the component of `@exponentialcms/react`): it builds React elements from an
+allow-list, never an HTML string, and drops unsafe link addresses. Images: `ExpImage` of the same entry renders
+nothing for an unsafe address.
 
 ## Paths
 

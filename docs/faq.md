@@ -23,11 +23,12 @@ aliases; pages are per location. `contentId` is the same on all of them.
 **Can I source drafts?** No. The walk reads published content. For previews use request-time code with the client.
 
 **Does it support Gatsby's image CDN or `gatsby-plugin-image`?** Not by itself. Select image variations
-(`image { variations(aliases: [...]) { url width height } }`) and render them with `<img>` or `@exponentialcms/react`'s
-image component.
+(`image { alt variations(aliases: [...]) { alias url width height } }`) and render them with `ExpImage` of
+`@exponentialcms/gatsby/react` (size, `srcset`, `sizes`, lazy loading).
 
-**How do I get rich text?** Select `body { html }` (server HTML) or `body { xml }` and render it with
-`@exponentialcms/react`'s `RichText`.
+**How do I get rich text?** Select `body { xml }` and render it with `RichText` of `@exponentialcms/gatsby/react`
+(React elements, no HTML string). `body { html }` is the server's HTML of editors' content; inserting it with
+`dangerouslySetInnerHTML` trusts every editor, so prefer `RichText`.
 
 **Will removed content disappear?** Yes: it is neither created nor touched in the next successful build, and Gatsby
 deletes its node.

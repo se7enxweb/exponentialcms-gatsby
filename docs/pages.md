@@ -62,15 +62,41 @@ export const query = graphql`
 
 | Select | Render with | Notes |
 |---|---|---|
-| `intro { html }` | `dangerouslySetInnerHTML` | server HTML; trusts editors |
-| `body { xml }` | `@exponentialcms/react`'s `RichText` | builds React elements, allow-list, safe links; resolve internal links to your paths |
+| `body { xml links { urlId nodeId objectId href anchor } }` | `RichText` of `@exponentialcms/gatsby/react` | builds React elements (no HTML string), safe links; `links` (Exponential 6.0.15 or later) gives the server's addresses of links into the site, `resolveLink` your own paths |
 | `intro { text }` / `excerpt(length:)` | as text | teasers, meta descriptions |
+
+Do not render the server's `html` of a field with `dangerouslySetInnerHTML`: it is whatever editors wrote, and a
+page that inserts it trusts every editor with script on your site. `RichText` renders the same field from its XML
+without that trust.
+
+```tsx
+import { ExpImage, RichText, type ImageValue } from '@exponentialcms/gatsby/react';
+
+interface Props {
+  data: { exponentialContent: { name: string; body: { xml: string | null } | null; image: ImageValue | null } };
+}
+
+export default function ContentTemplate({ data }: Props) {
+  const node = data.exponentialContent;
+  return (
+    <article>
+      <h1>{node.name}</h1>
+      <ExpImage image={node.image} alias="large" srcSetAliases={['small', 'large']} sizes="100vw" loading="eager" />
+      <RichText xml={node.body?.xml} headingOffset={1} resolveLink={(l) => (l.nodeId ? `/node/${l.nodeId}/` : undefined)} />
+    </article>
+  );
+}
+```
+
+`@exponentialcms/gatsby/react` re-exports `RichText`, `ExpImage` and `safeImageUrl` of `@exponentialcms/react`;
+install `@exponentialcms/react` and `@exponentialcms/richtext` next to this package.
 
 ## Images
 
 Select the aliases you render: `image { alt variations(aliases: ["small", "large"]) { alias url width height } }`.
-Render them with `<img>` (`srcset` from the variations) or `@exponentialcms/react`'s image component, which refuses
-unsafe addresses. Images stay on the CMS (or its CDN); the plugin downloads nothing.
+Render them with `ExpImage` of `@exponentialcms/gatsby/react`: width and height, a `srcset` of the other aliases by
+width, `sizes`, `loading="lazy"` unless `eager`, and nothing for an unsafe address (`javascript:`, `data:`, another
+host by `//`). Images stay on the CMS (or its CDN); the plugin downloads nothing.
 
 ## Deferred pages
 
