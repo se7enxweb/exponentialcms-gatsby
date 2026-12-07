@@ -26,3 +26,9 @@ to npm; everything since the start of the package is listed here.
 - Updated: node ids and the incremental cache key include the type, site, siteaccess, language (and parent for the
   cache); the options schema wants exactly one of `client` and `url`; `apiKeyEnv` reads the key from the environment
   and `apiKey` warns (plugin options are queryable); `gatsby` is an optional peer; `typesVersions` for `./gatsby-node`.
+- Added: `@exponentialcms/gatsby/react` for page templates: `RichText`, `ExpImage` and `safeImageUrl` of `@exponentialcms/react` (React elements from the stored XML, unsafe link and image addresses dropped, width, height, srcset, sizes and lazy loading), tested on nodes as `sourceNodes` creates them. `@exponentialcms/react`, `@exponentialcms/richtext` and `react` are optional peers; the plugin entry imports none of them.
+- Updated: the documentation no longer suggests rendering the server's `html` of a field with `dangerouslySetInnerHTML`; rich text and images render with the components of `/react`.
+- Updated: the README follows the shared standard of the SDK: install with peers, rendering in templates, configuration and errors tables, a runtime table that says what CI really runs (Gatsby itself is replaced by a stand-in; React 18 is rendered), security and related packages; the API reference covers every entry point.
+- Updated: CI runs the release gates as blocking checks.
+- Added: types for the root `@exponentialcms/gatsby/gatsby-node.js` entry (`gatsby-node.d.ts`); the export had none, which Are the types wrong? reported.
+
