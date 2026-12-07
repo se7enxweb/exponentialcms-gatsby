@@ -27,6 +27,9 @@
     "*": {
       "gatsby-node": [
         "./dist/esm/gatsby-node.d.ts"
+      ],
+      "react": [
+        "./dist/esm/react.d.ts"
       ]
     }
   },
@@ -51,7 +54,26 @@
         "default": "./dist/cjs/gatsby-node.js"
       }
     },
-    "./gatsby-node.js": "./gatsby-node.js",
+    "./gatsby-node.js": {
+      "require": {
+        "types": "./gatsby-node.d.ts",
+        "default": "./gatsby-node.js"
+      },
+      "default": {
+        "types": "./gatsby-node.d.ts",
+        "default": "./gatsby-node.js"
+      }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react.d.ts",
+        "default": "./dist/esm/react.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react.d.ts",
+        "default": "./dist/cjs/react.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -59,6 +81,7 @@
     "src",
     "docs",
     "gatsby-node.js",
+    "gatsby-node.d.ts",
     "README.md",
     "CHANGELOG.md",
     "LICENSING.md",
@@ -85,10 +108,22 @@
   "peerDependencies": {
     "@exponentialcms/client": "^1.0.0",
     "@exponentialcms/query": "^1.0.0",
-    "gatsby": "^5.0.0"
+    "@exponentialcms/react": "^1.0.0",
+    "@exponentialcms/richtext": "^1.0.0",
+    "gatsby": "^5.0.0",
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
+    "@exponentialcms/react": {
+      "optional": true
+    },
+    "@exponentialcms/richtext": {
+      "optional": true
+    },
     "gatsby": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },
@@ -100,8 +135,14 @@
     "@eslint/js": "10.0.1",
     "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#256ce389e90450424caa13b1e97e18ad2d838932",
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
+    "@exponentialcms/react": "github:se7enxweb/exponentialcms-react#e535fb642451dcfe138f77ae1610df89fea5f91a",
+    "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext#01483a7bddd0f57a7d25faca68bd3b4a8d41efef",
     "@types/node": "20.19.43",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
     "eslint": "10.16.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0"
   }

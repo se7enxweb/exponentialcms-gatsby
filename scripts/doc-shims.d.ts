@@ -33,16 +33,3 @@ declare module 'gatsby' {
   }
   export function graphql(strings: TemplateStringsArray, ...values: unknown[]): string;
 }
-
-// JSX in the documentation's `tsx` blocks (templates): React is not a dependency of this package.
-declare module 'react/jsx-runtime' {
-  export const jsx: (...args: unknown[]) => unknown;
-  export const jsxs: (...args: unknown[]) => unknown;
-  export const Fragment: unknown;
-}
-declare namespace JSX {
-  type Element = unknown;
-  interface IntrinsicElements {
-    [name: string]: Record<string, unknown>;
-  }
-}
