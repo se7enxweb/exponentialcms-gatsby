@@ -16,10 +16,6 @@ npm i @exponentialcms/gatsby @exponentialcms/client @exponentialcms/query
 npm i @exponentialcms/react @exponentialcms/richtext
 ```
 
-> Not on npm yet: until the first release, install from GitHub instead:
-> `npm i github:se7enxweb/exponentialcms-gatsby github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-query`
-> (and `github:se7enxweb/exponentialcms-react github:se7enxweb/exponentialcms-richtext` for the components).
-
 Peer dependencies: `@exponentialcms/client` ^1.0.0 and `@exponentialcms/query` ^1.0.0 (required); `gatsby` ^5.0.0
 (optional: never imported); `@exponentialcms/react` ^1.0.0, `@exponentialcms/richtext` ^1.0.0 and `react` 18 or later
 for the `/react` entry only (optional). Exponential 6.0 or later with the GraphQL API switched on. More:

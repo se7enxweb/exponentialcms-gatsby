@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/gatsby",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Gatsby 5 source plugin for the Exponential CMS: ExponentialContent nodes from a cursor walk that deletes nothing when it fails, explicit base types, and incremental builds through the plugin cache.",
   "keywords": [
     "exponential",
@@ -106,10 +106,10 @@
     "examples": "node scripts/clean.mjs build-examples && tsc -p tsconfig.examples.json && node scripts/run-examples.mjs"
   },
   "peerDependencies": {
-    "@exponentialcms/client": "^1.0.0",
-    "@exponentialcms/query": "^1.0.0",
-    "@exponentialcms/react": "^1.0.0",
-    "@exponentialcms/richtext": "^1.0.0",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/query": "^1.0.2",
+    "@exponentialcms/react": "^1.0.2",
+    "@exponentialcms/richtext": "^1.0.2",
     "gatsby": "^5.0.0",
     "react": ">=18"
   },
@@ -133,10 +133,10 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client#256ce389e90450424caa13b1e97e18ad2d838932",
-    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query#c1bdfbd3d2100d5549e505ffa14da43674366d6c",
-    "@exponentialcms/react": "github:se7enxweb/exponentialcms-react#e535fb642451dcfe138f77ae1610df89fea5f91a",
-    "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext#01483a7bddd0f57a7d25faca68bd3b4a8d41efef",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/query": "^1.0.2",
+    "@exponentialcms/react": "^1.0.2",
+    "@exponentialcms/richtext": "^1.0.2",
     "@types/node": "20.19.43",
     "@types/react": "18.3.32",
     "@types/react-dom": "18.3.7",
