@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/gatsby",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Gatsby 5 source plugin for the Exponential CMS: ExponentialContent nodes from a cursor walk that deletes nothing when it fails, explicit base types, and incremental builds through the plugin cache.",
   "keywords": [
     "exponential",
